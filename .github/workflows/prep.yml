@@ -1,0 +1,13 @@
+name: prep
+on:
+  push:
+    branches: [prep]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q openpyxl requests && python look.py
