@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>World Live</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="World Live">
+<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;margin:0;padding:15vh 24px;max-width:480px;margin:auto;text-align:center}img{border-radius:22%}input,button{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin-top:10px;border-radius:10px;border:1px solid #888}button{background:#1b64be;color:#fff;border:0}</style>
+</head>
+<body>
+<img src="icon.png" width="90" height="90" alt="">
+<h1>World Live</h1>
+<p id="msg" role="status">Loading…</p>
+<form id="f" hidden><label for="k">Paste your private key</label><input id="k" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Open</button></form>
+<script>
+(() => {
+  const $ = i => document.getElementById(i), real = window.fetch.bind(window), parts = {};
+  let key, live, checked = 0, busy;
+  const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  async function open(name) {
+    const r = await real(name + '.bin', {cache: 'no-cache'});
+    if (!r.ok) throw Error('The numbers are not there yet. Try again in a few minutes.');
+    const b = new Uint8Array(await r.arrayBuffer());
+    let z;
+    try { z = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12)}, key, b.slice(12)); }
+    catch (e) { throw Object.assign(Error('That key does not fit.'), {key: true}); }
+    return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  }
+  const part = n => parts[n] ||= open(n).catch(e => { delete parts[n]; throw e; });
+  function fresh() {  // a new copy arrives about every 15 minutes; look once a minute
+    if (live && Date.now() - checked < 55000) return live;
+    return busy ||= open('live').then(d => { live = d; checked = Date.now(); age(); return d; }, e => { if (live) { checked = Date.now(); age(); return live; } throw e; }).finally(() => busy = null);
+  }
+  function age() {
+    const top = document.querySelector('main'), m = Math.round((Date.now() / 1000 - live.at) / 60);
+    if (!top) return;
+    let d = document.getElementById('age');
+    if (!d) { d = document.createElement('div'); d.id = 'age'; top.prepend(d); }
+    d.style.cssText = 'font-size:13px;margin-bottom:8px;' + (m > 60 ? 'background:#fbb315;color:#191919;font-weight:600;padding:8px 14px;border-radius:8px' : 'opacity:.75');
+    d.textContent = 'Numbers collected ' + (m < 1 ? 'just now' : m < 120 ? m + ' min ago' : Math.round(m / 60) + ' hours ago') + (m > 60 ? '. The next round is late.' : '');
+  }
+  const near = (spots, q) => {
+    const x = +q.get('lon'), y = +q.get('lat'), rows = [];
+    for (const [name, list] of Object.entries(spots[q.get('country')] || {})) {
+      let best = 1e9, shop = '';
+      for (const [a, b, n] of list) { const k = Math.hypot((x - a) * Math.cos((y + b) / 2 * Math.PI / 180), y - b) * 111.2; if (k < best) best = k, shop = n; }
+      if (best < 1e9) rows.push({name, km: best * 1.3, shop, area: null});
+    }
+    return {rows: rows.sort((a, b) => a.km - b.km), people: 0, reach: 40};
+  };
+  const say = (b, status = 200) => new Response(typeof b === 'string' ? b : JSON.stringify(b), {status, headers: {'Content-Type': 'application/json'}});
+  async function answer(u, o) {
+    const url = new URL(u, 'https://x.example'), p = url.pathname, q = url.searchParams;
+    if (o && o.method === 'POST') return say({error: 'this box works only in the computer version'}, 400);
+    if (p === '/api/phone') return say({}, 404);
+    if (p === '/api/near') return say(near(await part('spots'), q));
+    if (!p.startsWith('/api/')) { const s = (await part('static'))[p.slice(1)]; return s === undefined ? say({}, 404) : say(s); }
+    const d = await fresh();
+    if (p === '/api/country') { const c = d.country[q.get('code')]; return c ? say(c) : say({}, 404); }
+    if (p === '/api/history') return say(d.history[[q.get('name'), q.get('place'), q.get('hours')].join('|')] || []);
+    if (p === '/api/summary') return say({...d[p], now: Date.now() / 1000});
+    return d[p] === undefined ? say({}, 404) : say(d[p]);
+  }
+  async function start(text) {
+    $('f').hidden = true; $('msg').textContent = 'Loading…';
+    try {
+      const bytes = (() => { try { return raw(text); } catch (e) { return []; } })();
+      if (bytes.length !== 32) throw Object.assign(Error('That key does not fit.'), {key: true});
+      key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+      const [s] = await Promise.all([part('static'), fresh()]);
+      try { localStorage.setItem('key', text); } catch (e) {}
+      window.fetch = (u, o) => typeof u === 'string' && u.startsWith('/') ? answer(u, o) : real(u, o);
+      setInterval(() => live && age(), 30000);
+      const page = s['index.html'].replace(/\/icon\.png/g, 'icon.png').replace('<head>', '<head><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">');
+      document.open(); document.write(page); document.close(); age();
+    } catch (e) {
+      $('msg').textContent = e.key ? 'That key does not fit.' : e.message.includes('yet') ? e.message : 'No connection. Try again.';
+      $('f').hidden = !e.key;
+    }
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!('DecompressionStream' in window)) { $('msg').textContent = 'This needs iOS 16.4 or newer. Update your iPhone in Settings, General, Software Update.'; return; }
+  let k = new URLSearchParams(location.hash.slice(1)).get('k');  // the part after # is never sent to the website
+  if (!k) try { k = localStorage.getItem('key'); } catch (e) {}
+  $('f').onsubmit = e => { e.preventDefault(); const v = $('k').value.trim(); start(v.includes('k=') ? v.split('k=').pop() : v); };
+  if (k) start(k); else { $('msg').textContent = ''; $('f').hidden = false; }
+})();
+</script>
+</body>
+</html>
