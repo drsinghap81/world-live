@@ -71,6 +71,11 @@ jobs:
         env:
           WORLD_KEY: ""
         run: python digital_charts.py digital.json site/digital.html
+      - name: Entertainment
+        continue-on-error: true
+        env:
+          WORLD_KEY: ""
+        run: python entertainment.py site/entertainment.html
       - uses: actions/cache/save@v6
         if: hashFiles('digital.json') != ''
         continue-on-error: true
