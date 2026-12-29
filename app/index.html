@@ -47,6 +47,10 @@
     const tabs = [];
     for (const [id, title, file] of [['digital-products', 'Digital products', 'digital.html'], ['entertainment', 'Entertainment', 'entertainment.html']])
       try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text()]); } catch (e) {}
+    try {  // the 18+ section comes from the locked files, never from the public page
+      const e = tabs.find(t => t[0] === 'entertainment'), more = (await part('static'))['adult.html'];
+      if (e && more) e[2] = e[2].replace(/<\/section>\s*$/, () => more + '</section>');
+    } catch (e) {}
     if (!tabs.length) return;
     let on = tabs[0][0];
     const bar = jump => {
