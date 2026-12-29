@@ -34,7 +34,7 @@ WIKI = {
         |Splunk|Wireshark|Metasploit|Kali Linux|Burp Suite|Nmap""",
     "Certifications": """Certified Information Systems Security Professional|CompTIA|Certified Ethical Hacker
         |Offensive Security Certified Professional|Certified Information Security Manager|Certified Information Systems Auditor
-        |CCNA|CCIE Certification|Project Management Professional|PRINCE2|ITIL|Chartered Financial Analyst|Financial risk management
+        |CCNA|CCIE Certification|Project Management Professional|PRINCE2|ITIL|Chartered Financial Analyst
         |Certified Public Accountant|Association of Chartered Certified Accountants|Certified Financial Planner|Six Sigma
         |Microsoft Certified Professional|Red Hat Certification Program|International English Language Testing System
         |Test of English as a Foreign Language|Graduate Management Admission Test""",
@@ -101,22 +101,37 @@ def learn():
 
 def wiki(names, now, bad):
     """Readers of each page over the last 7 full days, and the change from the 7 days before."""
-    day = lambda n: time.strftime("%Y%m%d", time.gmtime(now - n * DAY))
-    out = []
-    for name in [n.strip() for n in names.split("|")]:
-        page = urllib.parse.quote(name.replace(" ", "_"), safe="")
-        try:
-            d = json.loads(get("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
-                               f"{page}/daily/{day(16)}00/{day(1)}00"))["items"]
-            v = [i["views"] for i in d][-14:]
-            if len(v) < 14:
-                raise ValueError("short")
-            a, b = sum(v[:7]), sum(v[7:])
-            out.append(item(name, re.sub(r" \(.*\)$", "", name), "https://en.wikipedia.org/wiki/" + page,
-                            views=b, change=round((b - a) / a * 100) if a else 0))
-        except Exception as e:
-            bad.append(f"{name}: {e}")
-        time.sleep(.1)
+    names = [" ".join(n.split()) for n in names.split("|")]
+    today, views, goes = time.strftime("%Y-%m-%d", time.gmtime(now)), {}, {}
+    ask = {"action": "query", "format": "json", "formatversion": 2, "prop": "pageviews", "pvipdays": 17,
+           "redirects": 1, "maxlag": 5, "titles": "|".join(names)}
+    more = {}
+    for _ in range(12):  # the numbers arrive in parts
+        d = json.loads(get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({**ask, **more})))
+        if "error" in d:
+            raise ValueError(d["error"].get("code"))
+        for r in d["query"].get("normalized", []) + d["query"].get("redirects", []):
+            goes[r["from"]] = r["to"]
+        for p in d["query"]["pages"]:
+            views.setdefault(p["title"], {}).update(p.get("pageviews") or {})
+        more = d.get("continue")
+        if not more:
+            break
+        time.sleep(2)
+    out, seen = [], set()
+    for name in names:
+        page = goes.get(name, name)
+        page = goes.get(page, page)
+        v = [n for day, n in sorted(views.get(page, {}).items()) if day < today and n is not None][-14:]
+        if page in seen or len(v) < 14:
+            bad.append(f"{name}: {'same page as another' if page in seen else 'no numbers'} ({page})")
+            continue
+        if page != name:
+            print("DIGITAL redirect", name, "->", page)
+        seen.add(page)
+        a, b = sum(v[:7]), sum(v[7:])
+        out.append(item(name, re.sub(r" \(.*\)$", "", name), "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page.replace(" ", "_")),
+                        views=b, change=round((b - a) / a * 100) if a else 0))
     if not out:
         raise ValueError("no pages")
     return sorted(out, key=lambda i: -i["views"])
@@ -124,20 +139,22 @@ def wiki(names, now, bad):
 
 def collect(old, now=None, pause=.3):
     now = now or time.time()
-    if old and old.get("v") == 2 and now - old["at"] < steam.EVERY:
+    if old and old.get("v") == 3 and now - old["at"] < steam.EVERY:
         return old
     old = old or {}
     rates = steam.exchange()
     last_steam = old.get("steam") or ({k: old[k] for k in ("at", "countries", "failed")} if "countries" in old else None)
     if last_steam:
         last_steam = {**last_steam, "at": 0}
-    data = {"v": 2, "at": now, "steam": steam.collect(last_steam, rates, now=now), "lists": {}, "late": [], "bad": []}
+    data = {"v": 3, "at": now, "steam": steam.collect(last_steam, rates, now=now), "lists": {}, "late": [], "bad": []}
     before, past = old.get("lists", {}), old.get("past", [])
 
-    def add(names, job):
+    def add(names, job, may_be_empty=False):
         try:
             got = job()
             for name, rows in zip(names, got if isinstance(got, tuple) else (got,)):
+                if not rows and may_be_empty:  # Apple sells no books in some countries
+                    continue
                 if not rows:
                     raise ValueError("empty")
                 data["lists"][name] = rows
@@ -151,7 +168,7 @@ def collect(old, now=None, pause=.3):
 
     for code in COUNTRIES:
         for title, path in APPLE.items():
-            add([f"{title}|{code}"], lambda: apple(path, code))
+            add([f"{title}|{code}"], lambda: apple(path, code), "book" in path)
         add([f"GOG games|{code}"], lambda: gog(code, "bestselling"))
         add([f"GOG trending|{code}"], lambda: gog(code, "trending"))
     add(["Independent e-books|"], lambda: itch("books"))
