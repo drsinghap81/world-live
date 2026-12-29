@@ -27,7 +27,7 @@ jobs:
     needs: ready
     if: needs.ready.outputs.key == 'yes'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     environment:
       name: github-pages
     env:
@@ -70,16 +70,16 @@ jobs:
           restore-keys: shop-
       - name: Shop prices  # locked like the rest; never stops the other steps
         continue-on-error: true
-        timeout-minutes: 9
+        timeout-minutes: 12
         run: |
           pip install -q numpy opencv-python-headless
           if [ -f shop-state.bin ]; then python seal.py unlock shop-state.bin shop/state || rm -f shop/state; fi
-          WORLD_KEY= python shop/shopmatch.py shop/state shop/out.json 300
-          python seal.py lock shop/state shop-state.bin
+          WORLD_KEY= python shop/shopmatch.py shop/state shop/out.json 420
+          if [ -f shop/state.changed ]; then python seal.py lock shop/state shop-state.bin; touch shop-changed; fi
           python seal.py lock shop/out.json shop.bin
       - run: rm -rf shop; if [ -f shop.bin ]; then cp shop.bin site/; fi
       - uses: actions/cache/save@v6
-        if: hashFiles('shop.bin') != ''
+        if: hashFiles('shop-changed') != ''
         continue-on-error: true
         with:
           path: |
