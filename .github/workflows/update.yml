@@ -67,10 +67,10 @@ jobs:
           restore-keys: digital-
       - name: Digital products  # public store prices; never stops the rest
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           WORLD_KEY: ""
-        run: python digital_products.py digital.json site/digital.html
+        run: python digital_charts.py digital.json site/digital.html
       - uses: actions/cache/save@v6
         if: hashFiles('digital.json') != ''
         continue-on-error: true
