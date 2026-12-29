@@ -1,4 +1,4 @@
-"""The Entertainment tab of World Live: happy hours, drinks, food and movie offers around Melbourne.
+"""The Entertainment tab of World Live: happy hours, drinks, food, spa and movie offers around Melbourne.
 
     python entertainment.py OUT.html
 
@@ -18,6 +18,7 @@ SM, EP, BU, CBD = EDC + "south+morang-specials", EDC + "epping-specials", EDC + 
 MARTINI, TIGHT = "https://martiniandco.com.au/express-lunch/", "https://www.tightarses.au/melbourne-cbd/drinks"
 BASE, MATES = "https://baseplentyvalley.com.au/specials-3", "https://moviemates.social/deals"
 SMALL = "https://smallideas.com.au/discounted-movie-tickets-melbourne/"
+H = "https://saunahound.com.au/venue/"
 CITY = "https://whatson.melbourne.vic.gov.au/article/ten-things-for-10-or-less"
 RACV = "https://www.racv.com.au/membership/member-discounts/movies-events/movie-tickets.html"
 
@@ -74,6 +75,19 @@ OFFERS = {
         ("01", "Palace Cinemas", "Inner Melbourne", "", "From $12, no membership", MATES),
         (ALL, "Reading Cinemas", "Selected Victorian cinemas", "", "Tickets from $10. Check the Epping price", MATES),
         ("0", "Cinema Nova", "Carlton", "", "$8 before 4pm, $11 in the evening", CITY),
+    ],
+    "Spas, saunas and bathhouses": [
+        (ALL, "Mill Park Leisure", "Mill Park", "closes 10pm Mon-Thu, 9.30pm Fri, 8pm weekends", "Swim, spa and sauna $13.75", "https://www.millparkleisure.com.au/venue/entry-fees/"),
+        (ALL, "WaterMarc", "Greensborough", "closes 9.30pm Mon-Fri, 7.30pm weekends", "Swim, spa, sauna and steam $16.70, ages 16 and over", "https://www.watermarcbanyule.com.au/venue/entry-fees/"),
+        ("", "Ultimate Recovery Studio", "South Morang", "book first", "Infrared sauna and ice bath. Price not listed", "https://ultimaterecoverystudio.com.au/"),
+        ("", "Loving Miracles", "South Morang", "book first", "Float tank and infrared sauna, from $79", "https://recoverymap.com.au/infrared-sauna/"),
+        ("", "Wildsoul Wellness", "Coburg", "book first", "Sauna sessions from $38", H + "wildsoul-wellness-coburg"),
+        ("", "Wellness Social Club", "Preston", "50 min", "Sessions from $57", H + "wellness-social-club-preston"),
+        ("", "Sauna Goose", "Northcote", "60 min", "Sessions from $27", H + "sauna-goose-northcote"),
+        ("", "Sense of Self", "Collingwood", "2 hours", "Bathhouse from $65", H + "sense-of-self-collingwood"),
+        ("", "AUN Bathhouse", "North Melbourne", "70 min", "From $46.50, conditions apply", H + "aun-bathhouse-north-melbourne"),
+        ("", "Sauna Boat", "Docklands", "60 min", "Floating sauna, $55 each", H + "sauna-boat-melbourne-docklands"),
+        ("", "Soak Bathhouse", "South Melbourne, South Yarra", "60 min", "Early sessions from $39.95", H + "soak-south-melbourne"),
     ],
     "Shows and activities": [
         ("", "Halftix", "208 Little Collins St", "", "Discounted theatre, comedy and tour tickets", "https://seniorsinmelbourne.com.au/halftix/"),
