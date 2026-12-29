@@ -43,49 +43,23 @@
     d.style.cssText = 'font-size:13px;margin-bottom:8px;' + (m > 60 ? 'background:#fbb315;color:#191919;font-weight:600;padding:8px 14px;border-radius:8px' : 'opacity:.75');
     d.textContent = 'Numbers collected ' + (m < 1 ? 'just now' : m < 120 ? m + ' min ago' : Math.round(m / 60) + ' hours ago') + (m > 60 ? '. The next round is late.' : '');
   }
-  async function extras() {  // public store and venue lists, as tabs under the locked numbers
+  async function extras() {  // public store and venue lists, as pages in the menu
     const tabs = [];
-    for (const [id, title, file] of [['digital-products', 'Digital products', 'digital.html'], ['entertainment', 'Entertainment', 'entertainment.html']])
-      try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text()]); } catch (e) {}
+    for (const [id, title, file] of [['digital-products', 'Digital products', 'digital.html'], ['entertainment', 'Venues and offers', 'entertainment.html']])
+      try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text(), id === 'entertainment' ? 'out' : 'shops']); } catch (e) {}
     try {  // the 18+ section comes from the locked files, never from the public page
       const e = tabs.find(t => t[0] === 'entertainment'), more = (await part('static'))['adult.html'];
       if (e && more) e[2] = e[2].replace(/<\/section>\s*$/, () => more + '</section>');
     } catch (e) {}
     if (!tabs.length) return;
-    let on = tabs[0][0];
-    const bar = jump => {
-      const d = document.createElement('div');
-      d.style.cssText = 'grid-column:1/-1;display:flex;gap:8px;margin-bottom:8px';
-      for (const [id, title] of tabs) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = title + (jump ? ' ↓' : ''); b.dataset.tab = id;
-        b.style.cssText = 'flex:1;font:600 14px system-ui;padding:10px 8px;margin:0;border-radius:8px;border:1px solid #8888;background:none;color:inherit';
-        b.onclick = () => { on = id; show(); if (jump) document.getElementById('extras')?.scrollIntoView({behavior: 'smooth'}); };
-        d.append(b);
-      }
-      return d;
-    };
-    const show = () => {
-      for (const [id] of tabs) document.getElementById(id).hidden = id !== on;
-      document.querySelectorAll('#extras [data-tab]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.tab === on); b.style.background = b.dataset.tab === on ? '#8883' : 'none'; });
-    };
-    const put = () => {
-      const top = document.querySelector('main');
-      if (!top || document.getElementById('extras')) return;
-      document.getElementById('extras-go')?.remove();
-      const box = document.createElement('div'), body = document.createElement('div'), go = bar(true);
-      box.id = 'extras'; go.id = 'extras-go';
-      box.style.cssText = 'grid-column:1/-1;min-width:0;margin-top:24px'; body.innerHTML = tabs.map(t => t[2]).join('');
-      box.append(bar(false), body); top.append(box); top.prepend(go); show();
-      const shop = document.getElementById('shop-prices');
-      shop?.addEventListener('toggle', async () => {
-        if (!shop.open || shop.dataset.on) return;
-        shop.dataset.on = 1;
-        try { window.shopPrices(shop.lastElementChild, await part('shop')); }
-        catch (e) { delete shop.dataset.on; shop.lastElementChild.textContent = 'The prices are not ready yet. Try again in an hour.'; }
-      });
-    };
-    put(); setInterval(put, 2000);
+    window.extraTabs(tabs);
+    const shop = document.getElementById('shop-prices');
+    shop?.addEventListener('toggle', async () => {
+      if (!shop.open || shop.dataset.on) return;
+      shop.dataset.on = 1;
+      try { window.shopPrices(shop.lastElementChild, await part('shop')); }
+      catch (e) { delete shop.dataset.on; shop.lastElementChild.textContent = 'The prices are not ready yet. Try again in an hour.'; }
+    });
   }
   const near = (spots, q) => {
     const x = +q.get('lon'), y = +q.get('lat'), rows = [];
@@ -120,7 +94,7 @@
       window.fetch = (u, o) => typeof u === 'string' && u.startsWith('/') ? answer(u, o) : real(u, o);
       setInterval(() => live && age(), 30000);
       const page = s['index.html'].replace(/\/icon\.png/g, 'icon.png').replace('<head>', '<head><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">');
-      document.open(); document.write(page); document.close(); age(); extras();
+      window.PHONE = true; document.open(); document.write(page); document.close(); age(); extras();
     } catch (e) {
       $('msg').textContent = e.key ? 'That key does not fit.' : e.message.includes('yet') ? e.message : 'No connection. Try again.';
       $('f').hidden = !e.key;

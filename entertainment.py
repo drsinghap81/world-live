@@ -123,8 +123,8 @@ def page(today=None):
 #entertainment table{{border-collapse:collapse;width:100%;font-size:14px}}
 #entertainment td{{text-align:left;padding:8px 6px;border-bottom:1px solid #8884;vertical-align:top}}#entertainment td:first-child{{width:38%}}
 #entertainment summary{{padding:10px 0;cursor:pointer;font-weight:600}}#entertainment h4{{margin:14px 0 4px}}</style>
-<h2>Entertainment</h2><p>Melbourne: northern suburbs and city. Offers were read on {CHECKED.day} {CHECKED:%B %Y} and do not update by themselves.{old}
-Venues change them often, mostly around public holidays, so call before you go. Tap a name for the page it came from.</p>
+<h2>Venues and offers</h2><p>Checked {CHECKED.day} {CHECKED:%B %Y}.{old} Call before you go.</p>
+
 <h3>On today ({today:%A})</h3>{now}
 <h3>All offers</h3>{"".join(f"<details><summary>{k}</summary>{table(v)}</details>" for k, v in live.items())}</section>"""
 
