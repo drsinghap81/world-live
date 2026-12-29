@@ -4,3 +4,5 @@ site/
 history.bin
 *.key
 digital.json
+shop/
+shop*.bin

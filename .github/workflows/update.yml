@@ -27,7 +27,7 @@ jobs:
     needs: ready
     if: needs.ready.outputs.key == 'yes'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment:
       name: github-pages
     env:
@@ -54,11 +54,38 @@ jobs:
           python seal.py lock work/history.db history.bin
           cp app/* site/
           for f in live static spots; do python seal.py lock work/out/$f.json site/$f.bin; done
+          mkdir -p shop && cp work/world-dashboard/shopmatch.py shop/ || true
           rm -rf work
       - uses: actions/cache/save@v6
         with:
           path: history.bin
           key: history-${{ github.run_id }}
+      - uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: |
+            shop-state.bin
+            shop.bin
+          key: shop-${{ github.run_id }}
+          restore-keys: shop-
+      - name: Shop prices  # locked like the rest; never stops the other steps
+        continue-on-error: true
+        timeout-minutes: 9
+        run: |
+          pip install -q numpy opencv-python-headless
+          if [ -f shop-state.bin ]; then python seal.py unlock shop-state.bin shop/state || rm -f shop/state; fi
+          WORLD_KEY= python shop/shopmatch.py shop/state shop/out.json 300
+          python seal.py lock shop/state shop-state.bin
+          python seal.py lock shop/out.json shop.bin
+      - run: rm -rf shop; if [ -f shop.bin ]; then cp shop.bin site/; fi
+      - uses: actions/cache/save@v6
+        if: hashFiles('shop.bin') != ''
+        continue-on-error: true
+        with:
+          path: |
+            shop-state.bin
+            shop.bin
+          key: shop-${{ github.run_id }}
       - uses: actions/cache/restore@v6
         continue-on-error: true
         with:
