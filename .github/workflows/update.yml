@@ -54,6 +54,8 @@ jobs:
           python seal.py lock work/history.db history.bin
           cp app/* site/
           for f in live static spots; do python seal.py lock work/out/$f.json site/$f.bin; done
+          # the one page anyone may open; it is dropped if the key is ever found in it
+          if [ -f work/out/rush.html ] && ! grep -qF -e "$WORLD_KEY" work/out/rush.html; then cp work/out/rush.html site/rush.html; fi
           mkdir -p shop && cp work/world-dashboard/shopmatch.py shop/ || true
           rm -rf work
       - uses: actions/cache/save@v6
