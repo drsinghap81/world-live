@@ -291,6 +291,15 @@ def page(data, now=None):
 <table>{deals}</table></section>"""
 
 
+def alone(text, at):
+    """The same section as a page of its own, to share. It holds only public store lists."""
+    when = time.strftime("%d %B %Y, %H:%M", time.gmtime(at))
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Digital products: demand, trends and discounts</title>
+<style>:root{{color-scheme:light dark}}body{{font:16px/1.5 system-ui;max-width:760px;margin:auto;padding:16px}}</style></head>
+<body><main>{text}</main><p><small>Store lists collected {when} UTC. Refreshed about every 4 hours.</small></p></body></html>"""
+
+
 if __name__ == "__main__":
     saved, out = sys.argv[1:]
     old = json.load(open(saved)) if os.path.exists(saved) else None
@@ -298,6 +307,7 @@ if __name__ == "__main__":
     json.dump(d, open(saved, "w"))
     text = page(d)
     open(out, "w", encoding="utf-8").write(text)
+    open(os.path.join(os.path.dirname(out), "products.html"), "w", encoding="utf-8").write(alone(text, d["at"]))
     print("DIGITAL", len(d["lists"]), "lists,", len(d["steam"]["countries"]), "Steam countries,", len(text) // 1000, "KB")
     for b in d["bad"]:
         print("DIGITAL problem", b)
