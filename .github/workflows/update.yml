@@ -59,6 +59,24 @@ jobs:
         with:
           path: history.bin
           key: history-${{ github.run_id }}
+      - uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: digital.json
+          key: digital-${{ github.run_id }}
+          restore-keys: digital-
+      - name: Digital products  # public store prices; never stops the rest
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          WORLD_KEY: ""
+        run: python digital_products.py digital.json site/digital.html
+      - uses: actions/cache/save@v6
+        if: hashFiles('digital.json') != ''
+        continue-on-error: true
+        with:
+          path: digital.json
+          key: digital-${{ github.run_id }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
