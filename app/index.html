@@ -45,7 +45,7 @@
   }
   async function extras() {  // public store and venue lists, as pages in the menu
     const tabs = [];
-    for (const [id, title, file] of [['travel-deals', 'Travel and kids deals', 'travel.html'], ['digital-products', 'Digital products', 'digital.html'],
+    for (const [id, title, file] of [['trip-planner', 'Trip planner', 'planner.html'], ['travel-deals', 'Travel and kids deals', 'travel.html'], ['digital-products', 'Digital products', 'digital.html'],
       ['entertainment', 'Venues and offers', 'entertainment.html'], ['parking', 'Parking', 'parking.html']])
       try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text(), ['entertainment', 'parking'].includes(id) ? 'out' : 'shops']); } catch (e) {}
     try {  // the 18+ section comes from the locked files, never from the public page
@@ -54,6 +54,9 @@
     } catch (e) {}
     if (!tabs.length) return;
     window.extraTabs(tabs);
+    const trip = document.querySelector('#trip-planner > div');
+    if (trip) Promise.all([import(new URL('planner.js', location.href).href), real('planner.json', {cache: 'no-cache'}).then(r => r.json())])
+      .then(([m, d]) => m.planner(trip, d, real)).catch(() => { trip.textContent = 'The planner could not load. Open the app again when you have a connection.'; });
     const bays = document.getElementById('parking-live');
     bays?.addEventListener('toggle', () => { if (bays.open) parking(bays.lastElementChild); });
     const shop = document.getElementById('shop-prices');

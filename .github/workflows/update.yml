@@ -109,7 +109,7 @@ jobs:
         continue-on-error: true
         env:
           WORLD_KEY: ""
-        run: python travel.py site/travel.html site/parking.html
+        run: python travel.py site/travel.html site/parking.html site/planner.html site/planner.json
       - uses: actions/cache/save@v6
         if: hashFiles('digital.json') != ''
         continue-on-error: true

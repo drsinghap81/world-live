@@ -1,11 +1,13 @@
-"""Travel deals (Shops tab) and Parking (Go out tab) of World Live.
+"""Travel deals and the trip planner (Shops tab), and Parking (Go out tab) of World Live.
 
-    python travel.py TRAVEL.html PARKING.html
+    python travel.py TRAVEL.html PARKING.html PLANNER.html PLANNER.json
 
 Read by hand from the linked pages on CHECKED; the lists do not refresh by themselves. Offers leave
 the page after their last day, and fares with no last day leave after two weeks.
 Live street parking is filled in on the phone (app/index.html), not here.
 """
+import json
+import re
 import sys
 from datetime import date, datetime, timedelta
 from html import escape
@@ -151,6 +153,79 @@ FREEPARK = [
 ]
 
 
+# What the planner (app/planner.js) knows. Daily costs come from budgetyourtrip.com country pages: a double room for
+# two, then food and local transport for one person, in US dollars, and the year of the page. None: no usable figure.
+BYT = "https://www.budgetyourtrip.com/"
+DAILY = {
+    "AU": (140, 57, 30, 2026, BYT + "australia"), "IN": (31, 15, 5.84, 2026, BYT + "india"), "SG": (203, 47, 11, 2024, BYT + "singapore"),
+    "LK": (49, 16, 4.98, 2024, BYT + "sri-lanka"), "TH": (65, 15, 12, 2020, BYT + "thailand"), "MY": (76, 15, 10, 2020, BYT + "malaysia"),
+    "ID": (47, 13, None, 2019, BYT + "indonesia"), "KR": (147, 24, 12, 2020, BYT + "south-korea"), "FJ": (171, 31, 7.18, None, BYT + "fiji"),
+    "KH": (25, 12, 5.24, 2020, BYT + "cambodia"), "CN": (59, 18, 15, 2020, BYT + "china"), "ES": (134, 32, 13, 2020, BYT + "spain"),
+    "FR": (166, 31, None, 2017, BYT + "france"),
+}
+# No usable page for these, so a country with roughly similar prices stands in, and the planner says so.
+STAND_IN = {"NZ": "AU", "JP": "KR", "HK": "SG", "IT": "FR", "CH": "SG", "VN": "TH", "TR": "TH"}
+NAMES = {"AU": "Australia", "KR": "South Korea", "SG": "Singapore", "FR": "France", "TH": "Thailand"}
+USD = 1.5  # Australian dollars for one US dollar, as those pages convert it in December 2026
+# average return fare on the same KAYAK pages; Amritsar has none, so the middle of its two months is used
+AVERAGE = {"Delhi": 1425, "Colombo": 1394, "Singapore": 871, "Bali": 660, "Auckland": 654, "Christchurch": 631, "Queenstown": 724, "Hong Kong": 1135,
+           "Kuala Lumpur": 880, "Bangkok": 983, "Ho Chi Minh City": 774, "Tokyo": 1241, "Fiji (Nadi)": 797, "Sydney": 242, "Gold Coast": 239, "Cairns": 416, "Hobart": 231}
+PLACES = {  # country, latitude, longitude, other names
+    "Amritsar": ("IN", 31.63, 74.87, "punjab"), "Delhi": ("IN", 28.61, 77.21, "new delhi"), "Colombo": ("LK", 6.93, 79.85, "sri lanka"),
+    "Singapore": ("SG", 1.35, 103.82, ""), "Bali": ("ID", -8.65, 115.22, "denpasar"), "Auckland": ("NZ", -36.85, 174.76, ""),
+    "Christchurch": ("NZ", -43.53, 172.64, ""), "Queenstown": ("NZ", -45.03, 168.66, ""), "Hong Kong": ("HK", 22.32, 114.17, ""),
+    "Kuala Lumpur": ("MY", 3.14, 101.69, "kl"), "Bangkok": ("TH", 13.76, 100.5, ""), "Ho Chi Minh City": ("VN", 10.78, 106.7, "saigon"),
+    "Tokyo": ("JP", 35.68, 139.69, ""), "Fiji (Nadi)": ("FJ", -17.8, 177.42, "fiji|nadi"), "Seoul": ("KR", 37.57, 126.98, ""),
+    "Istanbul": ("TR", 41.01, 28.98, ""), "Osaka": ("JP", 34.69, 135.5, ""), "Phnom Penh": ("KH", 11.56, 104.92, ""), "Zurich": ("CH", 47.38, 8.54, ""),
+    "Madrid": ("ES", 40.42, -3.7, ""), "Paris": ("FR", 48.86, 2.35, ""), "Milan": ("IT", 45.46, 9.19, ""), "Maldives": ("MV", 4.18, 73.51, "male"),
+    "Sydney": ("AU", -33.87, 151.21, ""), "Gold Coast": ("AU", -28.0, 153.43, "surfers paradise"), "Perth": ("AU", -31.95, 115.86, ""),
+    "Hobart": ("AU", -42.88, 147.33, "tasmania"), "Cairns": ("AU", -16.92, 145.77, ""), "Adelaide": ("AU", -34.93, 138.6, ""),
+    "Brisbane": ("AU", -27.47, 153.03, ""), "Canberra": ("AU", -35.28, 149.13, ""), "Alice Springs": ("AU", -23.7, 133.88, "uluru"),
+}
+FARE_MONTHS = {"Seoul": [2, 3], "Istanbul": [3], "Bangkok": [2, 3, 4], "Singapore": [2, 3], "Zurich": [1, 2], "Paris": [3]}  # months each deal fare is shown for
+STOPS = [  # town, latitude, longitude, why stop
+    ("Ballarat", -37.56, 143.86, "Sovereign Hill and the lake playground"), ("Ararat", -37.28, 142.93, "Gum San Chinese museum"),
+    ("Horsham", -36.71, 142.2, "River playground and cafes"), ("Nhill", -36.33, 141.65, "Aviation museum and a silo stop"), ("Bordertown", -36.31, 140.77, "Free wildlife park with white kangaroos"),
+    ("Keith", -36.1, 140.35, "Early Settlers Cottage"), ("Tailem Bend", -35.25, 139.46, "River Murray lookout and playground"), ("Hahndorf", -35.03, 138.81, "German village and bakeries"),
+    ("Seymour", -37.03, 145.13, "Vietnam Veterans walk"), ("Euroa", -36.75, 145.57, "Shady creek park"), ("Glenrowan", -36.46, 146.22, "Giant Ned Kelly statue"),
+    ("Wangaratta", -36.36, 146.32, "Large riverside playground"), ("Albury", -36.08, 146.92, "Murray River swimming and Noreuil Park"), ("Holbrook", -35.73, 147.31, "A full-size submarine in the park"),
+    ("Tarcutta", -35.28, 147.74, "Halfway rest stop"), ("Gundagai", -35.07, 148.11, "Dog on the Tuckerbox"), ("Yass", -34.84, 148.91, "Riverside park and cafes"),
+    ("Goulburn", -34.75, 149.72, "The Big Merino"), ("Berrima", -34.49, 150.34, "Historic village and lolly shop"),
+    ("Shepparton", -36.38, 145.4, "Lake playground and painted cows"), ("Tocumwal", -35.81, 145.57, "River beach"), ("Jerilderie", -35.36, 145.73, "Lake and Ned Kelly history"),
+    ("Narrandera", -34.75, 146.55, "Koala reserve"), ("West Wyalong", -33.92, 147.21, "Main street cafes"), ("Forbes", -33.38, 148.01, "Lake walk"), ("Parkes", -33.13, 148.17, "Radio telescope with a free visitor centre"),
+    ("Dubbo", -32.25, 148.6, "Taronga Western Plains Zoo"), ("Coonabarabran", -31.27, 149.28, "Stargazing and Warrumbungle views"), ("Narrabri", -30.33, 149.78, "Telescope array visitor centre"),
+    ("Moree", -29.46, 149.84, "Hot artesian pools"), ("Goondiwindi", -28.55, 150.31, "River walk"), ("Warwick", -28.21, 152.03, "Rose gardens"), ("Toowoomba", -27.56, 151.95, "Picnic Point lookout"),
+    ("Tamworth", -31.09, 150.93, "Golden Guitar"), ("Armidale", -30.51, 151.67, "Waterfalls nearby"), ("Newcastle", -32.93, 151.78, "Beach and ocean baths"), ("Port Macquarie", -31.43, 152.91, "Koala Hospital"),
+    ("Coffs Harbour", -30.3, 153.11, "The Big Banana"), ("Ballina", -28.86, 153.56, "The Big Prawn"),
+    ("Traralgon", -38.2, 146.54, "Park and cafes"), ("Sale", -38.11, 147.06, "Lake Guthridge playground"), ("Lakes Entrance", -37.88, 147.98, "Beach and lakes"), ("Eden", -37.06, 149.9, "Whale museum"),
+    ("Narooma", -36.22, 150.13, "Seals at the inlet"), ("Batemans Bay", -35.71, 150.18, "Beaches"),
+    ("Geelong", -38.15, 144.36, "Eastern Beach playground"), ("Colac", -38.34, 143.59, "Lake and botanic gardens"), ("Lorne", -38.54, 143.98, "Beach and swing bridge"), ("Apollo Bay", -38.76, 143.67, "Beach and bakery"),
+    ("Port Campbell", -38.62, 142.99, "Near the Twelve Apostles"), ("Warrnambool", -38.38, 142.48, "Lake Pertobe adventure playground"), ("Hamilton", -37.74, 142.02, "Lake playground"), ("Mount Gambier", -37.83, 140.78, "Blue Lake"),
+    ("Castlemaine", -37.06, 144.22, "Botanic gardens playground"), ("Bendigo", -36.76, 144.28, "Trams and Rosalind Park"), ("Echuca", -36.14, 144.75, "Paddle steamers"), ("Swan Hill", -35.34, 143.55, "Pioneer Settlement"),
+    ("Ouyen", -35.07, 142.32, "Bakery and playground"), ("Mildura", -34.19, 142.16, "Murray River cruises"), ("Renmark", -34.17, 140.75, "Riverfront park"),
+    ("Koo Wee Rup", -38.2, 145.49, "Bakery stop"), ("Leongatha", -38.48, 145.95, "Cafes and park"), ("Yea", -37.21, 145.43, "Wetlands walk"), ("Mansfield", -37.05, 146.09, "Playground and cafes"), ("Myrtleford", -36.56, 146.72, "Adventure playground"),
+    ("Port Augusta", -32.49, 137.77, "Arid Lands Botanic Garden"), ("Coober Pedy", -29.01, 134.76, "Underground homes"), ("Ceduna", -32.13, 133.67, "Oysters by the bay"), ("Eucla", -31.68, 128.88, "Sand dunes and telegraph ruins"),
+    ("Norseman", -32.2, 121.78, "Rest stop after the Nullarbor"), ("Kalgoorlie", -30.75, 121.47, "Super Pit lookout"), ("Rockhampton", -23.38, 150.51, "Free zoo"), ("Mackay", -21.14, 149.19, "Free lagoon pool"), ("Townsville", -19.26, 146.82, "The Strand water park"),
+]
+HOLIDAYS = [("2026-12-18", "2027-01-27"), ("2027-03-26", "2027-04-11"), ("2027-06-26", "2027-07-11"), ("2027-09-18", "2027-10-03"), ("2027-12-18", "2028-01-27")]
+
+
+def known(today):
+    """Everything the planner reads, with today's live deals."""
+    fares = {n: {"dear": [m, h], "cheap": [c, lo], "usual": AVERAGE.get(n, round((h + lo) / 2)), "weeks": w, "url": u} for n, _, m, h, c, lo, w, u in ABROAD + HOME}
+    deals = []
+    for kind, rows in (("Flight", live(FLIGHTS_ABROAD, today, 14)), ("Hotel", live(HOTELS_ABROAD + HOTELS_HOME, today, 30)), ("Kids", live(KIDS, today))):
+        for pc, basis, name, place, terms, last, url in rows:
+            x = {"kind": kind, "percent": pc, "basis": basis, "name": name, "place": place, "terms": terms, "last": last and last.isoformat(), "url": url}
+            if kind == "Hotel":
+                price, nights = re.match(r"\$([\d,]+) (?:for (\d+) nights|a night)", terms).groups()
+                x |= {"price": int(price.replace(",", "")), "nights": int(nights or 1)}
+            elif kind == "Flight" and "return" in terms:
+                x |= {"fare": int(re.search(r"\$([\d,]+)", terms)[1].replace(",", "")), "months": FARE_MONTHS.get(name, [])}
+            deals.append(x)
+    return {"fares": fares, "deals": deals, "daily": DAILY, "standIn": {k: [v, NAMES[v]] for k, v in STAND_IN.items()}, "usd": USD, "places": PLACES, "stops": STOPS, "holidays": HOLIDAYS, "checked": CHECKED.isoformat(), "petrol": 2.02}
+
+
 def link(name, url):
     return f'<a href="{escape(url, True)}" target="_blank" rel="noopener">{escape(name)}</a>'
 
@@ -237,6 +312,7 @@ def parking(today):
 
 if __name__ == "__main__":
     now = datetime.now(ZoneInfo("Australia/Melbourne")).date()
-    for path, make in zip(sys.argv[1:], (travel, parking)):
+    planner = lambda today: f'''<section id="trip-planner">{style("trip-planner")}<h2>Trip planner</h2><div>Loading…</div></section>'''
+    for path, make in zip(sys.argv[1:], (travel, parking, planner, lambda today: json.dumps(known(today)))):
         open(path, "w", encoding="utf-8").write(make(now))
     print("TRAVEL", len(ABROAD) + len(HOME), "routes")
