@@ -45,14 +45,17 @@
   }
   async function extras() {  // public store and venue lists, as pages in the menu
     const tabs = [];
-    for (const [id, title, file] of [['digital-products', 'Digital products', 'digital.html'], ['entertainment', 'Venues and offers', 'entertainment.html']])
-      try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text(), id === 'entertainment' ? 'out' : 'shops']); } catch (e) {}
+    for (const [id, title, file] of [['travel-deals', 'Travel and kids deals', 'travel.html'], ['digital-products', 'Digital products', 'digital.html'],
+      ['entertainment', 'Venues and offers', 'entertainment.html'], ['parking', 'Parking', 'parking.html']])
+      try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text(), ['entertainment', 'parking'].includes(id) ? 'out' : 'shops']); } catch (e) {}
     try {  // the 18+ section comes from the locked files, never from the public page
       const e = tabs.find(t => t[0] === 'entertainment'), more = (await part('static'))['adult.html'];
       if (e && more) e[2] = e[2].replace(/<\/section>\s*$/, () => more + '</section>');
     } catch (e) {}
     if (!tabs.length) return;
     window.extraTabs(tabs);
+    const bays = document.getElementById('parking-live');
+    bays?.addEventListener('toggle', () => { if (bays.open) parking(bays.lastElementChild); });
     const shop = document.getElementById('shop-prices');
     shop?.addEventListener('toggle', async () => {
       if (!shop.open || shop.dataset.on) return;
@@ -60,6 +63,64 @@
       try { window.shopPrices(shop.lastElementChild, await part('shop')); }
       catch (e) { delete shop.dataset.on; shop.lastElementChild.textContent = 'The prices are not ready yet. Try again in an hour.'; }
     });
+  }
+  // Street bays from the City of Melbourne's open data, asked for by this phone each time the list is opened.
+  const city = async (set, fields) => {
+    const r = await real(`https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/${set}/exports/json?select=${fields}`, {signal: AbortSignal.timeout(30000)});
+    if (!r.ok) throw Error(r.status);
+    return r.json();
+  };
+  let signs;
+  async function parking(box) {
+    if (box.dataset.busy) return;
+    box.dataset.busy = 1; box.textContent = 'Loading…';
+    try {
+      signs ||= Promise.all([city('sign-plates-located-in-each-parking-zone', 'parkingzone,restriction_days,time_restrictions_start,time_restrictions_finish,restriction_display'),
+        city('parking-zones-linked-to-street-segments', 'parkingzone,onstreet,streetfrom,streetto')]).catch(e => { signs = null; throw e; });
+      const [[plates, streets], bays] = await Promise.all([signs, city('on-street-parking-bay-sensors', 'zone_number,status_description,lastupdated')]);
+      box.replaceChildren(...bayList(plates, streets, bays, new Date()));
+    } catch (e) { box.textContent = 'The live numbers cannot be reached right now. Close this and open it again to retry.'; }
+    delete box.dataset.busy;
+  }
+  function bayList(plates, streets, bays, now) {
+    const el = (t, text, ...kids) => { const e = document.createElement(t); if (text) e.textContent = text; e.append(...kids); return e; };
+    const clock = Object.fromEntries(new Intl.DateTimeFormat('en-AU', {timeZone: 'Australia/Melbourne', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(now).map(p => [p.type, p.value]));
+    const week = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], today = week.indexOf(clock.weekday.slice(0, 3)), time = +clock.hour * 60 + +clock.minute;
+    const mins = t => { const m = /(\d{1,2}):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : NaN; };
+    const onDay = text => (text || '').split(/[,&]/).some(p => { const n = (p.match(/Mon|Tue|Wed|Thu|Fri|Sat|Sun/gi) || []).map(x => week.findIndex(w => w.toLowerCase() === x.toLowerCase())); return !n.length ? false : n.length < 2 ? n[0] === today : n[0] <= n[1] ? today >= n[0] && today <= n[1] : today >= n[0] || today <= n[1]; });
+    const zones = {}, known = {};
+    for (const p of plates) {
+      const a = mins(p.time_restrictions_start), b = mins(p.time_restrictions_finish), k = known[p.parkingzone] ||= [];
+      if (isNaN(a) || isNaN(b) || !/Mon|Tue|Wed|Thu|Fri|Sat|Sun/i.test(p.restriction_days || '')) k.push('?');  // a sign that cannot be read is never called free
+      else if (onDay(p.restriction_days) && (a < b ? time >= a && time < b : time >= a || time < b)) k.push((p.restriction_display || '?').trim().toUpperCase());
+    }
+    let used = 0, all = 0;
+    for (const b of bays) {
+      const age = now - new Date(b.lastupdated);
+      if (!(age < 3600e3) || !/^(present|unoccupied)$/i.test(b.status_description || '')) continue;
+      const full = /^present$/i.test(b.status_description), z = b.zone_number == null ? null : zones[b.zone_number] ||= {all: 0, used: 0};
+      all++; used += full; if (z) { z.all++; z.used += full; }
+    }
+    if (!all) return [el('p', 'The council sensors have sent nothing in the last hour, so there are no live numbers.')];
+    const name = {}, groups = {free: {}, paid: {}};
+    for (const s of streets) name[s.parkingzone] ||= [s.onstreet, s.streetfrom && s.streetto ? `${s.streetfrom} to ${s.streetto}` : ''];
+    for (const [id, z] of Object.entries(zones)) {
+      const k = known[id];
+      if (!k || !name[id]) continue;
+      const kind = k.length === 0 || k.every(x => /^(\d+(\/\d+)?)?P\d*$/.test(x)) ? 'free' : k.every(x => /^MP/.test(x)) ? 'paid' : '';
+      if (!kind) continue;  // loading, permit and other special bays
+      const limit = k.length ? k[0].replace(/^MP/, '') : '', words = !limit ? 'No limit listed at this hour' : 'Sign ' + limit, key = name[id].join('|') + words;
+      const g = groups[kind][key] ||= {street: name[id], words, all: 0, used: 0};
+      g.all += z.all; g.used += z.used;
+    }
+    const list = kind => {
+      const rows = Object.values(groups[kind]).filter(g => g.used < g.all).sort((a, b) => (b.all - b.used) - (a.all - a.used) || a.used / a.all - b.used / b.all).slice(0, 15);
+      return rows.length ? el('table', '', ...rows.map(g => el('tr', '', el('td', g.street[0], el('br'), el('small', g.street[1])),
+        el('td', '', el('b', `${g.all - g.used} empty of ${g.all}`), el('br'), `${Math.round(100 * g.used / g.all)}% full`, el('br'), el('small', g.words))))) : el('p', 'None found right now.');
+    };
+    return [el('p', `${Math.round(100 * used / all)}% full across ${all.toLocaleString()} city bays with sensors, at ${clock.hour}:${clock.minute}. Most empty bays first.`),
+      el('h4', 'No fee now'), list('free'), el('h4', 'Paid now'), list('paid'),
+      el('p', 'Signs that name a day do not apply on public holidays, and this list does not adjust for that. Read the sign before you leave the car.')];
   }
   const near = (spots, q) => {
     const x = +q.get('lon'), y = +q.get('lat'), rows = [];

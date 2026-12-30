@@ -105,6 +105,11 @@ jobs:
         env:
           WORLD_KEY: ""
         run: python entertainment.py site/entertainment.html
+      - name: Travel deals and parking
+        continue-on-error: true
+        env:
+          WORLD_KEY: ""
+        run: python travel.py site/travel.html site/parking.html
       - uses: actions/cache/save@v6
         if: hashFiles('digital.json') != ''
         continue-on-error: true
