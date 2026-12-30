@@ -116,6 +116,25 @@ jobs:
         with:
           path: digital.json
           key: digital-${{ github.run_id }}
+      - uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: fares.json
+          key: fares-${{ github.run_id }}
+          restore-keys: fares-
+      - name: Cheapest flights  # searches at most once a day
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          WORLD_KEY: ""
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+        run: python fares.py fares.json site/fares.html
+      - uses: actions/cache/save@v6
+        if: hashFiles('fares-changed') != ''
+        continue-on-error: true
+        with:
+          path: fares.json
+          key: fares-${{ github.run_id }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -45,7 +45,7 @@
   }
   async function extras() {  // public store and venue lists, as pages in the menu
     const tabs = [];
-    for (const [id, title, file] of [['trip-planner', 'Trip planner', 'planner.html'], ['travel-deals', 'Travel and kids deals', 'travel.html'], ['digital-products', 'Digital products', 'digital.html'],
+    for (const [id, title, file] of [['cheapest-flights', 'Cheapest flights', 'fares.html'], ['trip-planner', 'Trip planner', 'planner.html'], ['travel-deals', 'Travel and kids deals', 'travel.html'], ['digital-products', 'Digital products', 'digital.html'],
       ['entertainment', 'Venues and offers', 'entertainment.html'], ['parking', 'Parking', 'parking.html']])
       try { const r = await real(file, {cache: 'no-cache'}); if (r.ok) tabs.push([id, title, await r.text(), ['entertainment', 'parking'].includes(id) ? 'out' : 'shops']); } catch (e) {}
     try {  // the 18+ section comes from the locked files, never from the public page
