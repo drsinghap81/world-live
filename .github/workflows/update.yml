@@ -49,6 +49,12 @@ jobs:
           mkdir -p work site
           python seal.py unlock code.bin work/code.tar
           tar -xf work/code.tar -C work
+          # the daily deals lists, locked with inbox.pub; a bad one is skipped and the last good one stays
+          for f in deals/*.bin; do
+            n=$(basename "$f" .bin)
+            case "$n" in *[!a-z-]*|"") continue;; esac
+            python drop.py open "$f" work/one.json 2>/dev/null && mv work/one.json "work/world-dashboard/static/deals/$n.json" || echo "a deals list was skipped"
+          done
           if [ -f history.bin ]; then python seal.py unlock history.bin work/history.db || rm -f work/history.db; fi
           python work/world-dashboard/cloud.py --config work/c.json --db work/history.db --out work/out | tail -n 1
           python seal.py lock work/history.db history.bin

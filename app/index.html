@@ -139,6 +139,7 @@
     const url = new URL(u, 'https://x.example'), p = url.pathname, q = url.searchParams;
     if (o && o.method === 'POST') return say({error: 'this box works only in the computer version'}, 400);
     if (p === '/api/phone') return say({}, 404);
+    if (p === '/api/dealspots') return say((await part('spots')).deals || {});
     if (p === '/api/near') return say(near(await part('spots'), q));
     if (!p.startsWith('/api/')) { const s = (await part('static'))[p.slice(1)]; return s === undefined ? say({}, 404) : say(s); }
     const d = await fresh();
