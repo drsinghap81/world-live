@@ -35,6 +35,10 @@
   "checked": "2026-12-31",
   "until": "2027-01-05"
  },
+ "India deposits": {
+  "checked": "2027-01-01",
+  "until": "2027-02-05"
+ },
  "Liquor Legends": {
   "checked": "2027-01-01",
   "until": "2027-01-26"
@@ -50,6 +54,18 @@
  "Restaurants": {
   "checked": "2027-01-01",
   "until": "2027-03-01"
+ },
+ "Safe investments": {
+  "checked": "2027-01-01",
+  "until": "2027-02-05"
+ },
+ "Savings accounts": {
+  "checked": "2027-01-01",
+  "until": "2027-02-05"
+ },
+ "Term deposits": {
+  "checked": "2027-01-01",
+  "until": "2027-02-05"
  },
  "Woolworths": {
   "checked": "2026-12-31",
