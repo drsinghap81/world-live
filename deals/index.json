@@ -1,0 +1,38 @@
+{
+ "Aldi": {
+  "checked": "2026-12-31",
+  "until": "2027-01-05"
+ },
+ "Coles": {
+  "checked": "2026-12-31",
+  "until": "2027-01-05"
+ },
+ "Delivery apps": {
+  "checked": "2027-01-01",
+  "until": "2027-03-01"
+ },
+ "FoodWorks": {
+  "checked": "2027-01-01",
+  "until": "2027-01-05"
+ },
+ "IGA": {
+  "checked": "2026-12-31",
+  "until": "2027-01-05"
+ },
+ "Liquorland": {
+  "checked": "2027-01-01",
+  "until": "2027-01-08"
+ },
+ "MKS Spices, Epping": {
+  "checked": "2027-01-01",
+  "until": "2027-01-03"
+ },
+ "Restaurants": {
+  "checked": "2027-01-01",
+  "until": "2027-03-01"
+ },
+ "Woolworths": {
+  "checked": "2026-12-31",
+  "until": "2027-01-05"
+ }
+}
