@@ -11,10 +11,10 @@ from datetime import date
 
 SHAPE = '''{"store": "Coles", "kind": "grocery", "from": "2026-12-30", "to": "2027-01-05", "checked": "2026-12-31", "page": "https://...", "rows": [...]}
 grocery, desi: rows are [name with size, old price, new price, flag], flag is "f" for meat or seafood, "h" for home, baby or body care, "" for the rest
-liquor:        rows are [name with size, old price, new price, "YYYY-MM-DD" end date]
+liquor:        rows are [name with size, old price, new price, "YYYY-MM-DD" end date, or "" if the shop gives none]
 price:         rows are [name, "$9.99 a kg", "About $13 a pack"], for shops that show no old price
 food, delivery: rows are [who it is for, offer in a few words, "YYYY-MM-DD" end date or "", "https:// source page"]'''
-STORES = {"Coles": "grocery", "Woolworths": "grocery", "IGA": "grocery", "FoodWorks": "grocery", "Aldi": "price", "MKS Spices, Epping": "desi", "Liquorland": "liquor", "Restaurants": "food", "Delivery apps": "delivery"}
+STORES = {"Coles": "grocery", "Woolworths": "grocery", "IGA": "grocery", "FoodWorks": "grocery", "Aldi": "price", "MKS Spices, Epping": "desi", "Liquorland": "liquor", "Dan Murphy’s": "liquor", "BWS": "liquor", "Bottlemart": "liquor", "Liquor Legends": "liquor", "Costco": "grocery", "Restaurants": "food", "Delivery apps": "delivery"}
 
 
 def check(d):
@@ -27,7 +27,7 @@ def check(d):
         assert isinstance(r[0], str) and 2 < len(r[0]) < 120, r
         if d["kind"] in ("grocery", "desi", "liquor"):
             assert len(r) == 4 and .15 <= r[2] / r[1] < 1 and r[1] < 2000, r
-            assert r[3] in ("", "f", "h") if d["kind"] != "liquor" else date.fromisoformat(r[3]), r
+            assert r[3] in ("", "f", "h") if d["kind"] != "liquor" else r[3] == "" or date.fromisoformat(r[3]), r
         else:
             assert len(r) == (3 if d["kind"] == "price" else 4) and all(isinstance(x, str) for x in r), r
             assert d["kind"] == "price" or r[3].startswith("https://") and (r[2] == "" or date.fromisoformat(r[2])), r
@@ -37,7 +37,9 @@ if __name__ == "__main__":
     here = pathlib.Path(__file__).resolve().parent
     try:
         d = json.load(open(sys.argv[1], encoding="utf-8"))
+        d["store"] = d["store"].replace("'", "’")
         check(d)
+        json.dump(d, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)
     except (AssertionError, KeyError, TypeError, ValueError, IndexError, ZeroDivisionError) as e:
         sys.exit("NOT SAVED: %r\n%s" % (e, SHAPE))
     slug = re.sub(r"[^a-z]+", "-", d["store"].lower()).strip("-")
